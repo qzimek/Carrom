@@ -42,6 +42,12 @@ class Renderer:
         
         # 出界反馈效果列表 [(x, y, start_time, piece_type), ...]
         self.out_of_bounds_feedbacks = []
+        
+        # 游戏对象引用（用于访问预设等游戏状态）
+        self.game = None
+        
+        # 预设区域滚动偏移
+        self.preset_scroll_offset = 0
     
     def clear(self):
         """清屏 - 三栏布局"""
@@ -135,6 +141,10 @@ class Renderer:
         pygame.draw.line(self.screen, config.COLOR_BASE_LINE, (left, top_y), (right, top_y), 3)
         pygame.draw.line(self.screen, config.COLOR_BASE_LINE, (left, bottom_y), (right, bottom_y), 3)
         
+        # 左右基准线（与上下线端点对齐，形成完整正方形）
+        pygame.draw.line(self.screen, config.COLOR_BASE_LINE, (left, top_y), (left, bottom_y), 3)
+        pygame.draw.line(self.screen, config.COLOR_BASE_LINE, (right, top_y), (right, bottom_y), 3)
+        
         # 箭头指示双方方向（相对于棋盘中心）
         arrow_size = 15
         # 黑方箭头（向上，指向棋盘中心）
@@ -148,6 +158,22 @@ class Renderer:
             (center_x, top_y + 20),
             (center_x - arrow_size, top_y + 5),
             (center_x + arrow_size, top_y + 5),
+        ])
+        
+        # 左右基准线箭头（棕色三角形，指向中心）
+        side_arrow_size = 12
+        # 左方箭头（向右，指向棋盘中心）
+        left_arrow_y = center_y
+        pygame.draw.polygon(self.screen, config.COLOR_BASE_LINE, [
+            (left + 20, left_arrow_y),
+            (left + 5, left_arrow_y - side_arrow_size),
+            (left + 5, left_arrow_y + side_arrow_size),
+        ])
+        # 右方箭头（向左，指向棋盘中心）
+        pygame.draw.polygon(self.screen, config.COLOR_BASE_LINE, [
+            (right - 20, left_arrow_y),
+            (right - 5, left_arrow_y - side_arrow_size),
+            (right - 5, left_arrow_y + side_arrow_size),
         ])
     
     def draw_pockets(self, pockets):
@@ -348,9 +374,35 @@ class Renderer:
         """检查鼠标是否在力度滑块上"""
         return self.power_bar_rect.collidepoint(mouse_pos)
     
+    def is_mouse_on_preset_save_btn(self, mouse_pos):
+        """检查鼠标是否在预设保存按钮上"""
+        if hasattr(self, 'preset_save_btn_rect'):
+            return self.preset_save_btn_rect.collidepoint(mouse_pos)
+        return False
+    
+    def get_preset_btn_at_pos(self, mouse_pos):
+        """获取鼠标位置下的预设按钮索引，如果没有返回 None"""
+        if hasattr(self, 'preset_btn_rects'):
+            for idx, btn_rect, preset in self.preset_btn_rects:
+                if btn_rect.collidepoint(mouse_pos):
+                    return idx
+        return None
+    
+    def scroll_presets(self, amount):
+        """滚动预设列表"""
+        if not self.game:
+            return
+        
+        current_presets = self.game.get_current_player_presets()
+        total = len(current_presets)
+        
+        if total > 0:
+            self.preset_scroll_offset = max(0, min(self.preset_scroll_offset + amount, total - 1))
+    
     def draw_ui(self, is_black_turn, black_remaining, white_remaining,
-                game_over, winner=None, game_state="waiting", power_ratio=0):
+                game_over, winner=None, game_state="waiting", power_ratio=0, game=None):
         """绘制UI信息在左侧面板 - HTML流式布局"""
+        self.game = game  # 保存游戏对象引用
         self._draw_left_panel(is_black_turn, black_remaining, white_remaining,
                              game_over, winner, game_state, power_ratio)
         self._draw_right_panel()
@@ -456,8 +508,18 @@ class Renderer:
         if text.get_width() > max_text_width:
             text = self.small_font.render(state_text, True, state_color)
         self.screen.blit(text, (x, y))
+        y += config.STATE_HEIGHT
         
-        # 5. 力度条（固定在左下角）
+        # 分隔线
+        pygame.draw.line(self.screen, (80, 80, 80), (x, y - config.SECTION_GAP//2), 
+                        (x + width, y - config.SECTION_GAP//2), 1)
+        
+        # 5. 击球预设区域
+        presets_y = y
+        presets_height = config.WINDOW_HEIGHT - config.POWER_AREA_HEIGHT - config.PANEL_PADDING - y - 20
+        self._draw_presets_area(x, presets_y, width, presets_height)
+        
+        # 6. 力度条（固定在左下角）
         power_y = config.WINDOW_HEIGHT - config.POWER_AREA_HEIGHT - config.PANEL_PADDING
         self._draw_power_bar_fixed(power_ratio, x, power_y, width)
         
@@ -511,6 +573,111 @@ class Renderer:
         percent = self.font.render(f"{int(power_ratio * 100)}%", True, (255, 255, 255))
         self.screen.blit(percent, (x + width//2 - 20, y + bar_height + 8))
     
+    def _draw_presets_area(self, x, y, width, height):
+        """绘制击球预设区域"""
+        import pygame
+        
+        # 标题
+        title = self.font.render("击球预设", True, config.COLOR_UI_TEXT_SECONDARY)
+        self.screen.blit(title, (x, y))
+        y += 30
+        
+        # 保存按钮（仅在 STATE_ANGLE_CONFIRMED 时可用）
+        can_save = False
+        if self.game:
+            can_save = self.game.can_save_preset()
+        
+        save_btn_rect = pygame.Rect(x, y, width, 32)
+        save_btn_color = config.COLOR_UI_ACCENT if can_save else (60, 60, 60)
+        pygame.draw.rect(self.screen, save_btn_color, save_btn_rect, border_radius=6)
+        if not can_save:
+            pygame.draw.rect(self.screen, (80, 80, 80), save_btn_rect, 1, border_radius=6)
+        
+        save_text = self.small_font.render("+ 保存本次击球" if can_save else "保存(需击球后)", True, 
+                                          (30, 30, 30) if can_save else (150, 150, 150))
+        text_rect = save_text.get_rect(center=save_btn_rect.center)
+        self.screen.blit(save_text, text_rect)
+        
+        # 存储保存按钮位置供点击检测
+        self.preset_save_btn_rect = save_btn_rect
+        
+        y += 42
+        
+        # 预设列表区域
+        list_height = height - 72  # 减去标题和保存按钮的高度
+        if list_height < 50:
+            return
+        
+        # 背景
+        list_rect = pygame.Rect(x, y, width, list_height)
+        pygame.draw.rect(self.screen, (40, 40, 40), list_rect, border_radius=6)
+        pygame.draw.rect(self.screen, (60, 60, 60), list_rect, 1, border_radius=6)
+        
+        # 设置裁剪区域
+        clip_rect = self.screen.get_clip()
+        self.screen.set_clip(list_rect)
+        
+        # 获取当前玩家的预设
+        current_presets = []
+        if self.game:
+            current_presets = self.game.get_current_player_presets()
+        
+        # 存储预设按钮位置供点击检测
+        self.preset_btn_rects = []
+        
+        # 初始化 max_visible（在空列表情况下默认为0）
+        max_visible = 0
+        
+        if not current_presets:
+            # 空状态提示
+            empty_text = self.small_font.render("暂无预设", True, (100, 100, 100))
+            empty_rect = empty_text.get_rect(center=(x + width//2, y + list_height//2))
+            self.screen.blit(empty_text, empty_rect)
+        else:
+            # 绘制预设按钮
+            btn_height = config.SHOT_PRESET_HEIGHT
+            gap = 5
+            max_visible = int(list_height / (btn_height + gap))
+            
+            # 计算可见范围
+            total_presets = len(current_presets)
+            start_idx = min(self.preset_scroll_offset, max(0, total_presets - max_visible))
+            end_idx = min(start_idx + max_visible, total_presets)
+            
+            btn_y = y + 5
+            for i in range(start_idx, end_idx):
+                idx, preset = current_presets[i]
+                
+                btn_rect = pygame.Rect(x + 5, btn_y, width - 10, btn_height)
+                self.preset_btn_rects.append((idx, btn_rect, preset))
+                
+                # 按钮背景
+                pygame.draw.rect(self.screen, (50, 50, 50), btn_rect, border_radius=4)
+                pygame.draw.rect(self.screen, (80, 80, 80), btn_rect, 1, border_radius=4)
+                
+                # 预设名称
+                name_text = self.small_font.render(preset.name, True, (200, 200, 200))
+                self.screen.blit(name_text, (btn_rect.x + 8, btn_rect.y + 6))
+                
+                # 力度百分比（右侧）
+                power_text = self.small_font.render(f"{int(preset.power * 100)}%", True, 
+                                                   (150, 150, 150))
+                self.screen.blit(power_text, (btn_rect.right - power_text.get_width() - 8, 
+                                             btn_rect.y + 6))
+                
+                btn_y += btn_height + gap
+            
+            # 滚动条指示器（如果预设过多）
+            if len(current_presets) > max_visible:
+                total = len(current_presets)
+                bar_height = list_height * max_visible // total
+                bar_pos = y + (list_height - bar_height) * self.preset_scroll_offset // max(1, total - max_visible)
+                pygame.draw.rect(self.screen, (80, 80, 80), 
+                               (x + width - 4, y + bar_pos, 3, bar_height), border_radius=2)
+        
+        # 恢复裁剪区域（无论是否有预设都要执行）
+        self.screen.set_clip(clip_rect)
+    
     def _draw_right_panel(self):
         """右侧面板 - 完整聊天面板（HTML式流式布局）"""
         import pygame
@@ -530,23 +697,18 @@ class Renderer:
         self.screen.blit(title, (x, y + 5))
         y += config.CHAT_TITLE_HEIGHT - 15
         
-        # 计算聊天区域高度（流式布局：剩余空间自适应）
-        sticker_area_height = config.CHAT_STICKER_ROW_HEIGHT + 30
+        # 计算聊天区域高度（流式布局：剩余空间自适应，无表情栏所以更高）
         input_area_height = config.CHAT_INPUT_HEIGHT + 10
-        available_height = panel_bottom - y - sticker_area_height - input_area_height - 10
+        available_height = panel_bottom - y - input_area_height - 10
         chat_area_height = max(100, available_height)
         
-        # 3. 聊天消息区域（可滚动，中间自适应）
+        # 3. 聊天消息区域（可滚动，中间自适应，扩宽）
         chat_rect = pygame.Rect(x, y, width, chat_area_height)
         self._draw_chat_messages(x, y, width, chat_area_height)
         y += chat_area_height + 10
         
         # 4. 输入区域（底部固定）
         self._draw_chat_input_area(x, y, width)
-        y += config.CHAT_INPUT_HEIGHT + 8
-        
-        # 5. 表情贴纸栏（底部固定）
-        self._draw_chat_stickers(x, y, width)
     
     def _draw_chat_target_switcher(self, x, y, width):
         """绘制聊天对象切换栏"""

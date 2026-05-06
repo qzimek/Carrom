@@ -58,13 +58,16 @@ POCKET_FEEDBACK_DURATION = 1.5  # 反馈显示时间（秒）
 POCKET_FEEDBACK_MAX_RADIUS = 60  # 反馈扩散最大半径
 
 # 出界设置
-OUT_OF_BOUNDS_SPEED_THRESHOLD = 800  # 出界速度阈值（像素/秒）
+OUT_OF_BOUNDS_SPEED_THRESHOLD = 300  # 出界速度阈值（像素/秒）- 降低阈值以便更容易触发
 OUT_OF_BOUNDS_FEEDBACK_DURATION = 1.0  # 出界反馈显示时间
-OUT_OF_BOUNDS_CHECK_MARGIN = 200  # 出界检测边界余量（超出棋盘多少算出界）
+OUT_OF_BOUNDS_CHECK_MARGIN = 50  # 出界检测边界余量（超出棋盘50px即算作出界）
 
 # 聊天面板配置
 CHAT_MAX_MESSAGES = 50  # 最大显示消息数
-CHAT_STICKERS = ["😀", "😤", "👍", "🎉", "😮", "✋"]  # 表情贴纸
+
+# 击球预设配置
+SHOT_PRESETS_MAX = 10  # 最大预设数量
+SHOT_PRESET_HEIGHT = 32  # 预设按钮高度
 
 # 物理参数 - 基于窗口尺寸的比例
 PIECE_RADIUS = 15
@@ -77,6 +80,7 @@ CENTER_INNER_RADIUS = 45  # 最内圈摆放皇后
 
 # 基准线位置 (距离边缘的距离)
 BASE_LINE_OFFSET = 80
+SIDE_BASE_LINE_OFFSET = 100  # 左右发球线距离左右边缘的距离
 
 # Pymunk物理参数
 PIECE_MASS = 1.0
@@ -113,10 +117,9 @@ SECTION_GAP = 25
 
 # 右侧面板（聊天）布局常量
 CHAT_SWITCHER_HEIGHT = 55
-CHAT_TITLE_HEIGHT = 50
-CHAT_INPUT_HEIGHT = 40
+CHAT_TITLE_HEIGHT = 45
+CHAT_INPUT_HEIGHT = 38
 CHAT_SEND_BTN_WIDTH = 50
-CHAT_STICKER_ROW_HEIGHT = 45
 CHAT_MESSAGE_PADDING = 8
 CHAT_AVATAR_SIZE = 28
-CHAT_MAX_MESSAGE_WIDTH = 200  # 单条消息最大宽度
+CHAT_MAX_MESSAGE_WIDTH = 220  # 扩宽后的消息最大宽度

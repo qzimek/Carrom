@@ -15,9 +15,9 @@ def main():
     pygame.display.set_caption(WINDOW_TITLE)
     clock = pygame.time.Clock()
     
-    # 创建游戏对象（先创建 renderer，再创建 game 以便传递 renderer）
-    input_handler = InputHandler()
+    # 创建游戏对象（先创建 renderer，再创建 input_handler 以便传递 renderer，最后创建 game）
     renderer = Renderer(screen)
+    input_handler = InputHandler(renderer)
     game = CarromGame(input_handler, renderer)
     
     # 添加测试聊天消息（演示用）
@@ -74,13 +74,9 @@ def main():
         # 绘制UI
         black_remaining, white_remaining = game._get_remaining_counts()
         renderer.draw_ui(
-            game.is_black_turn,
-            black_remaining,
-            white_remaining,
-            game.game_over,
-            game.winner,
-            game.state,
-            game.get_power_ratio()
+            game.is_black_turn, black_remaining, white_remaining,
+            game.game_over, game.winner, game.state, game.get_power_ratio(),
+            game  # 传入 game 对象以便访问预设
         )
         
         renderer.flip()

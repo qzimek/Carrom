@@ -9,7 +9,8 @@ class PhysicsWorld:
     def __init__(self):
         self.space = pymunk.Space()
         self.space.damping = config.DAMPING
-        self.space.iterations = 10  # 提高迭代次数以稳定碰撞
+        self.space.iterations = 20  # 进一步提高迭代次数以改善快速碰撞检测
+        self.space.collision_slop = 0.1  # 减小碰撞容差，提高精度
         
         # 存储碰撞回调
         self.pocket_callbacks = []
@@ -24,13 +25,14 @@ class PhysicsWorld:
         top = config.BOARD_OFFSET_Y
         bottom = top + config.BOARD_SIZE
         
-        # 四边边界线
+        # 四边边界线（增加厚度以减少高速物体穿透）
         static_body = self.space.static_body
+        boundary_thickness = 15  # 增加边界厚度
         boundaries = [
-            pymunk.Segment(static_body, (left, top), (right, top), 5),      # 上
-            pymunk.Segment(static_body, (right, top), (right, bottom), 5),  # 右
-            pymunk.Segment(static_body, (right, bottom), (left, bottom), 5), # 下
-            pymunk.Segment(static_body, (left, bottom), (left, top), 5),      # 左
+            pymunk.Segment(static_body, (left, top), (right, top), boundary_thickness),      # 上
+            pymunk.Segment(static_body, (right, top), (right, bottom), boundary_thickness),  # 右
+            pymunk.Segment(static_body, (right, bottom), (left, bottom), boundary_thickness), # 下
+            pymunk.Segment(static_body, (left, bottom), (left, top), boundary_thickness),      # 左
         ]
         
         for boundary in boundaries:
@@ -123,10 +125,17 @@ class PhysicsWorld:
     
     def _check_out_of_bounds(self, pieces, handler_func):
         """检测超出棋盘边界的高速棋子"""
-        left = config.BOARD_OFFSET_X - config.OUT_OF_BOUNDS_CHECK_MARGIN
-        right = config.BOARD_OFFSET_X + config.BOARD_SIZE + config.OUT_OF_BOUNDS_CHECK_MARGIN
-        top = config.BOARD_OFFSET_Y - config.OUT_OF_BOUNDS_CHECK_MARGIN
-        bottom = config.BOARD_OFFSET_Y + config.BOARD_SIZE + config.OUT_OF_BOUNDS_CHECK_MARGIN
+        # 棋盘边界（特效应该在边界上触发，而非球心）
+        board_left = config.BOARD_OFFSET_X
+        board_right = config.BOARD_OFFSET_X + config.BOARD_SIZE
+        board_top = config.BOARD_OFFSET_Y
+        board_bottom = config.BOARD_OFFSET_Y + config.BOARD_SIZE
+        
+        # 检测边界（包含余量）
+        check_left = board_left - config.OUT_OF_BOUNDS_CHECK_MARGIN
+        check_right = board_right + config.OUT_OF_BOUNDS_CHECK_MARGIN
+        check_top = board_top - config.OUT_OF_BOUNDS_CHECK_MARGIN
+        check_bottom = board_bottom + config.OUT_OF_BOUNDS_CHECK_MARGIN
         
         for piece in pieces:
             if piece.pocketed:
@@ -140,8 +149,24 @@ class PhysicsWorld:
                 continue
             
             # 检测是否超出棋盘边界 + 余量
-            if pos.x < left or pos.x > right or pos.y < top or pos.y > bottom:
-                handler_func(piece, pos, speed)
+            if pos.x < check_left or pos.x > check_right or pos.y < check_top or pos.y > check_bottom:
+                # 计算球与边界的交点（特效触发点应该在边界上，而非球心）
+                radius = config.PIECE_RADIUS
+                effect_x, effect_y = pos.x, pos.y
+                
+                if pos.x < board_left:
+                    effect_x = board_left  # 左边界
+                elif pos.x > board_right:
+                    effect_x = board_right  # 右边界
+                
+                if pos.y < board_top:
+                    effect_y = board_top  # 上边界
+                elif pos.y > board_bottom:
+                    effect_y = board_bottom  # 下边界
+                
+                # 创建边界点传递给处理器
+                boundary_pos = pymunk.Vec2d(effect_x, effect_y)
+                handler_func(piece, boundary_pos, speed)
     
     def all_bodies_stopped(self, velocity_threshold=5):
         """检查所有动态物体是否已停止运动"""

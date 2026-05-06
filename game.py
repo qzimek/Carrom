@@ -1,8 +1,21 @@
 """游戏主逻辑"""
 import pygame
+import math
 import config
 from physics import PhysicsWorld
 from entities import Piece, Striker, create_initial_pieces, create_pockets
+from dataclasses import dataclass
+from typing import List
+
+
+@dataclass
+class ShotPreset:
+    """击球预设数据结构"""
+    name: str
+    x: float
+    angle: float
+    power: float
+    for_black: bool
 
 
 class CarromGame:
@@ -34,6 +47,12 @@ class CarromGame:
         
         # 瞄准相关
         self.aim_angle = 0
+        
+        # 击球预设列表
+        self.shot_presets: List[ShotPreset] = []
+        
+        # 最后一次击球的参数（用于在击球后保存预设）
+        self.last_shot_params = None  # (x, angle, power)
     
     def _position_striker_on_base_line(self):
         """将 striker 放在当前玩家的基准线上"""
@@ -163,6 +182,9 @@ class CarromGame:
                 # 第三步：击球
                 power = data
                 if self.state == config.STATE_ANGLE_CONFIRMED and power > 0:
+                    # 保存击球前的参数，用于后续保存预设
+                    striker_x = self.striker.body.position.x
+                    self.last_shot_params = (striker_x, self.aim_angle, power / config.MAX_POWER)
                     self.striker.shoot(self.aim_angle, power)
                     self.state = config.STATE_SHOOTING
             
@@ -182,6 +204,21 @@ class CarromGame:
                 scroll_amount = data  # 正值向上滚动，负值向下
                 if self.renderer:
                     self.renderer.scroll_chat_messages(scroll_amount)
+            
+            elif event_type == "save_preset":
+                # 保存当前击球预设
+                preset_name = data
+                self.save_shot_preset(preset_name)
+            
+            elif event_type == "load_preset":
+                # 加载击球预设
+                preset_idx = data
+                self.load_shot_preset(preset_idx)
+            
+            elif event_type == "delete_preset":
+                # 删除击球预设
+                preset_idx = data
+                self.delete_shot_preset(preset_idx)
         
         elif input_result == "reset":
             self.reset()
@@ -234,3 +271,124 @@ class CarromGame:
         if self.input_handler:
             return self.input_handler.get_power_ratio()
         return 0
+    
+    def save_shot_preset(self, preset_name=None):
+        """保存当前击球状态为预设
+        
+        在击球进行中(SHOOTING)或结算中(RESOLVING)时可以保存这次击球的设定
+        """
+        if self.state not in [config.STATE_SHOOTING, config.STATE_RESOLVING]:
+            return False
+        
+        # 检查是否已达到最大预设数量
+        if len(self.shot_presets) >= config.SHOT_PRESETS_MAX:
+            return False
+        
+        # 使用最后一次击球的参数
+        if self.last_shot_params is None:
+            return False
+        
+        striker_x, aim_angle, power_ratio = self.last_shot_params
+        
+        # 自动生成名称
+        if preset_name is None:
+            preset_count = sum(1 for p in self.shot_presets if p.for_black == self.is_black_turn)
+            preset_name = f"Preset-{preset_count + 1}"
+        
+        # 创建预设
+        preset = ShotPreset(
+            name=preset_name,
+            x=striker_x,
+            angle=aim_angle,
+            power=power_ratio,
+            for_black=self.is_black_turn
+        )
+        
+        self.shot_presets.append(preset)
+        
+        # 添加系统消息
+        if self.renderer:
+            self.renderer.add_chat_message(
+                "系统",
+                f"{'黑方' if self.is_black_turn else '白方'}保存了预设: {preset_name}",
+                "text",
+                False
+            )
+        
+        return True
+    
+    def load_shot_preset(self, preset_idx):
+        """加载击球预设
+        
+        Args:
+            preset_idx: 在完整预设列表中的索引
+        """
+        if preset_idx < 0 or preset_idx >= len(self.shot_presets):
+            return False
+        
+        preset = self.shot_presets[preset_idx]
+        
+        # 检查是否是当前玩家的预设
+        if preset.for_black != self.is_black_turn:
+            return False
+        
+        # 限制 striker 位置在有效范围内
+        min_x = config.BOARD_OFFSET_X + config.BASE_LINE_OFFSET + self.striker.radius
+        max_x = config.BOARD_OFFSET_X + config.BOARD_SIZE - config.BASE_LINE_OFFSET - self.striker.radius
+        new_x = max(min_x, min(max_x, preset.x))
+        
+        # 加载位置
+        self.striker.set_position_on_base_line(new_x, self.is_black_turn)
+        
+        # 加载角度
+        self.aim_angle = preset.angle
+        
+        # 加载力度到 input_handler
+        if self.input_handler:
+            self.input_handler.power_level = int(preset.power * 100)
+        
+        # 更新状态到角度已确认
+        self.state = config.STATE_ANGLE_CONFIRMED
+        
+        return True
+    
+    def delete_shot_preset(self, preset_idx):
+        """删除击球预设"""
+        if preset_idx < 0 or preset_idx >= len(self.shot_presets):
+            return False
+        
+        preset = self.shot_presets[preset_idx]
+        
+        # 只能删除当前玩家的预设
+        if preset.for_black != self.is_black_turn:
+            return False
+        
+        deleted_name = preset.name
+        del self.shot_presets[preset_idx]
+        
+        # 添加系统消息
+        if self.renderer:
+            self.renderer.add_chat_message(
+                "系统",
+                f"{'黑方' if self.is_black_turn else '白方'}删除了预设: {deleted_name}",
+                "text",
+                False
+            )
+        
+        return True
+    
+    def get_current_player_presets(self):
+        """获取当前玩家的预设列表（带原始索引）"""
+        result = []
+        for idx, preset in enumerate(self.shot_presets):
+            if preset.for_black == self.is_black_turn:
+                result.append((idx, preset))
+        return result
+    
+    def can_save_preset(self):
+        """检查是否可以保存预设
+        
+        在击球进行中(SHOOTING)或结算中(RESOLVING)时可以保存这次击球的设定
+        """
+        return (self.state in [config.STATE_SHOOTING, config.STATE_RESOLVING] and 
+                len(self.shot_presets) < config.SHOT_PRESETS_MAX)

@@ -7,8 +7,9 @@ import config
 class InputHandler:
     """处理游戏输入 - 三步确认"""
     
-    def __init__(self):
+    def __init__(self, renderer=None):
         self.mouse_pos = (0, 0)
+        self.renderer = renderer  # 渲染器引用，用于检测预设按钮点击
         
         # 三步确认状态
         self.step = 0  # 0=选位置, 1=选角度, 2=准备击球
@@ -37,6 +38,16 @@ class InputHandler:
             
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 1:  # 左键
+                    # 检查是否点击预设保存按钮（优先级最高）
+                    if self.renderer and self.renderer.is_mouse_on_preset_save_btn(event.pos):
+                        return "save_preset", None
+                    
+                    # 检查是否点击预设列表中的某个预设
+                    if self.renderer:
+                        preset_idx = self.renderer.get_preset_btn_at_pos(event.pos)
+                        if preset_idx is not None:
+                            return "load_preset", preset_idx
+                    
                     # 检查是否点击力度滑块（优先，左侧面板内）
                     if self.power_bar_rect.collidepoint(event.pos):
                         self.is_dragging_power = True
@@ -92,8 +103,12 @@ class InputHandler:
                 if self._is_in_right_panel(mouse_pos):
                     # 右侧面板：滚动聊天消息
                     return "scroll_chat", event.y  # 返回滚动方向和数值
+                elif self._is_in_left_panel(mouse_pos):
+                    # 左侧面板：滚动预设列表
+                    if self.renderer:
+                        self.renderer.scroll_presets(-event.y)  # 反向滚动，使方向与聊天一致
                 else:
-                    # 左侧面板或游戏区域：调整力度
+                    # 游戏区域：调整力度
                     self.power_level += event.y * 5  # 每次滚轮调整5%
                     self.power_level = max(0, min(100, self.power_level))
             
@@ -128,9 +143,14 @@ class InputHandler:
         return (config.LEFT_PANEL_WIDTH <= x <= config.WINDOW_WIDTH - config.RIGHT_PANEL_WIDTH)
     
     def _is_in_right_panel(self, pos):
-        """检查位置是否在右侧面板（聊天区域）"""
+        """检查位置是否在右侧面板内"""
         x, y = pos
         return x >= config.WINDOW_WIDTH - config.RIGHT_PANEL_WIDTH
+    
+    def _is_in_left_panel(self, pos):
+        """检查位置是否在左侧面板内"""
+        x, y = pos
+        return x < config.LEFT_PANEL_WIDTH
     
     def _get_power_from_mouse(self, mouse_x):
         """根据鼠标X计算力度值"""

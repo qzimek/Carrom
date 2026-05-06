@@ -83,12 +83,12 @@ class Striker:
             return config.BOARD_OFFSET_Y + config.BASE_LINE_OFFSET
     
     def set_position_on_base_line(self, x, is_black_turn=True):
-        """在基准线上设置位置"""
+        """在基准线上设置位置（限制在本方左右基准线范围内）"""
         y = self.get_base_y(is_black_turn)
         
-        # 限制在棋盘范围内
-        min_x = config.BOARD_OFFSET_X + self.radius + 10
-        max_x = config.BOARD_OFFSET_X + config.BOARD_SIZE - self.radius - 10
+        # 限制在本方左右基准线范围内（与垂直线对齐）
+        min_x = config.BOARD_OFFSET_X + config.BASE_LINE_OFFSET + self.radius
+        max_x = config.BOARD_OFFSET_X + config.BOARD_SIZE - config.BASE_LINE_OFFSET - self.radius
         x = max(min_x, min(max_x, x))
         
         self.body.position = (x, y)
