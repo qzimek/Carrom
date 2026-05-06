@@ -114,8 +114,10 @@ class InputHandler:
             
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_SPACE:
-                    # 空格击球（第三步）
-                    if self.step == 2 and not self.shot_fired:
+                    # 空格击球（第三步）- 需要鼠标在棋盘区域
+                    mouse_pos = pygame.mouse.get_pos()
+                    if (self.step == 2 and not self.shot_fired and 
+                        self._is_in_game_area(mouse_pos)):
                         self.shot_fired = True
                         return "shoot", self._get_shoot_power()
                 

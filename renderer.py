@@ -376,7 +376,7 @@ class Renderer:
     
     def is_mouse_on_preset_save_btn(self, mouse_pos):
         """检查鼠标是否在预设保存按钮上"""
-        if hasattr(self, 'preset_save_btn_rect'):
+        if hasattr(self, 'preset_save_btn_rect') and self.preset_save_btn_rect is not None:
             return self.preset_save_btn_rect.collidepoint(mouse_pos)
         return False
     
@@ -410,6 +410,7 @@ class Renderer:
     def _draw_left_panel(self, is_black_turn, black_remaining, white_remaining,
                          game_over, winner, game_state, power_ratio):
         """左侧面板 - 流式布局"""
+        import pygame
         x = config.PANEL_PADDING
         y = config.PANEL_PADDING
         width = config.LEFT_PANEL_WIDTH - 2 * config.PANEL_PADDING
@@ -487,6 +488,10 @@ class Renderer:
         y += config.SECTION_GAP
         
         # 4. 游戏状态区（确保不超出面板）
+        mouse_pos = pygame.mouse.get_pos()
+        mouse_in_game_area = (config.LEFT_PANEL_WIDTH <= mouse_pos[0] <= 
+                             config.WINDOW_WIDTH - config.RIGHT_PANEL_WIDTH)
+        
         state_texts = {
             "waiting_striker": "选择位置...",
             "position_confirmed": "✓ 选角度",
@@ -495,6 +500,10 @@ class Renderer:
             "resolving": "结算中...",
         }
         state_text = state_texts.get(game_state, "等待中...")
+        
+        # 当鼠标不在棋盘区域且处于准备击球状态时，显示等待提示
+        if game_state == "angle_confirmed" and not mouse_in_game_area:
+            state_text = "等待（移入棋盘）"
         
         label = self.font.render("当前状态", True, config.COLOR_UI_TEXT_SECONDARY)
         self.screen.blit(label, (x, y))
@@ -577,12 +586,17 @@ class Renderer:
         """绘制击球预设区域"""
         import pygame
         
+        # 检查是否在击球中（此时禁用预设交互）
+        is_shooting = False
+        if self.game and self.game.state == config.STATE_SHOOTING:
+            is_shooting = True
+        
         # 标题
         title = self.font.render("击球预设", True, config.COLOR_UI_TEXT_SECONDARY)
         self.screen.blit(title, (x, y))
         y += 30
         
-        # 保存按钮（仅在 STATE_ANGLE_CONFIRMED 时可用）
+        # 保存按钮
         can_save = False
         if self.game:
             can_save = self.game.can_save_preset()
@@ -593,13 +607,24 @@ class Renderer:
         if not can_save:
             pygame.draw.rect(self.screen, (80, 80, 80), save_btn_rect, 1, border_radius=6)
         
-        save_text = self.small_font.render("+ 保存本次击球" if can_save else "保存(需击球后)", True, 
+        # 根据状态显示不同提示文字
+        if is_shooting:
+            save_text_str = "击球进行中..."
+        elif can_save:
+            save_text_str = "+ 保存当前设定"
+        else:
+            save_text_str = "保存(需准备/击球)"
+        
+        save_text = self.small_font.render(save_text_str, True, 
                                           (30, 30, 30) if can_save else (150, 150, 150))
         text_rect = save_text.get_rect(center=save_btn_rect.center)
         self.screen.blit(save_text, text_rect)
         
-        # 存储保存按钮位置供点击检测
-        self.preset_save_btn_rect = save_btn_rect
+        # 存储保存按钮位置供点击检测（击球时不存储，防止点击）
+        if not is_shooting:
+            self.preset_save_btn_rect = save_btn_rect
+        else:
+            self.preset_save_btn_rect = None
         
         y += 42
         
@@ -612,6 +637,17 @@ class Renderer:
         list_rect = pygame.Rect(x, y, width, list_height)
         pygame.draw.rect(self.screen, (40, 40, 40), list_rect, border_radius=6)
         pygame.draw.rect(self.screen, (60, 60, 60), list_rect, 1, border_radius=6)
+        
+        # 击球时添加半透明遮罩表示禁用
+        if is_shooting:
+            overlay = pygame.Surface((width, list_height), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 128))  # 半透明黑色
+            self.screen.blit(overlay, (x, y))
+            # 显示提示文字
+            hint = self.small_font.render("击球中不可用", True, (200, 200, 200))
+            hint_rect = hint.get_rect(center=(x + width//2, y + list_height//2))
+            self.screen.blit(hint, hint_rect)
+            return  # 击球时不绘制预设按钮
         
         # 设置裁剪区域
         clip_rect = self.screen.get_clip()

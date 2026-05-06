@@ -58,7 +58,7 @@ POCKET_FEEDBACK_DURATION = 1.5  # 反馈显示时间（秒）
 POCKET_FEEDBACK_MAX_RADIUS = 60  # 反馈扩散最大半径
 
 # 出界设置
-OUT_OF_BOUNDS_SPEED_THRESHOLD = 300  # 出界速度阈值（像素/秒）- 降低阈值以便更容易触发
+OUT_OF_BOUNDS_SPEED_THRESHOLD = 900  # 出界速度阈值（像素/秒）- 降低阈值以便更容易触发
 OUT_OF_BOUNDS_FEEDBACK_DURATION = 1.0  # 出界反馈显示时间
 OUT_OF_BOUNDS_CHECK_MARGIN = 50  # 出界检测边界余量（超出棋盘50px即算作出界）
 
@@ -104,6 +104,7 @@ STATE_POSITION_CONFIRMED = "position_confirmed"  # 位置已确认，等待选�
 STATE_ANGLE_CONFIRMED = "angle_confirmed"  # 角度已确认，等待蓄力击球
 STATE_SHOOTING = "shooting"
 STATE_RESOLVING = "resolving"
+STATE_WAITING_FOCUS = "waiting_focus"  # 鼠标不在棋盘区域，等待聚焦
 
 # 左侧面板布局常量（流式布局）
 PANEL_PADDING = 20

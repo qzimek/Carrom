@@ -51,8 +51,14 @@ class CarromGame:
         # 击球预设列表
         self.shot_presets: List[ShotPreset] = []
         
+        # 当前回合的临时预设（准备阶段创建，保存后清空，回合结束未保存则丢弃）
+        self.current_temp_preset: Optional[ShotPreset] = None
+        
         # 最后一次击球的参数（用于在击球后保存预设）
         self.last_shot_params = None  # (x, angle, power)
+        
+        # 击球后保存状态跟踪
+        self.has_saved_this_shot = False  # 击球后是否已保存
     
     def _position_striker_on_base_line(self):
         """将 striker 放在当前玩家的基准线上"""
@@ -177,6 +183,16 @@ class CarromGame:
                 # 第二步：确认角度
                 if self.state == config.STATE_POSITION_CONFIRMED:
                     self.state = config.STATE_ANGLE_CONFIRMED
+                    # 创建临时预设（保存当前准备状态）
+                    striker_x = self.striker.body.position.x
+                    power_ratio = self.get_power_ratio()
+                    self.current_temp_preset = ShotPreset(
+                        name="temp",  # 临时名称，保存时会重新生成
+                        x=striker_x,
+                        angle=self.aim_angle,
+                        power=power_ratio,
+                        for_black=self.is_black_turn
+                    )
             
             elif event_type == "shoot":
                 # 第三步：击球
@@ -192,6 +208,8 @@ class CarromGame:
                 # 返回角度选择
                 if self.state == config.STATE_ANGLE_CONFIRMED:
                     self.state = config.STATE_POSITION_CONFIRMED
+                    # 清除临时预设（放弃这次准备）
+                    self.current_temp_preset = None
             
             elif event_type == "back_to_position":
                 # 返回位置选择
@@ -235,6 +253,10 @@ class CarromGame:
         # 重置 input_handler 状态
         if self.input_handler:
             self.input_handler.reset_for_new_turn()
+        # 丢弃未保存的临时预设，重置击球后保存标记
+        self.current_temp_preset = None
+        self.has_saved_this_shot = False
+        self.last_shot_params = None
     
     def reset(self):
         """重置游戏"""
@@ -257,6 +279,10 @@ class CarromGame:
         # 重置 input_handler
         if self.input_handler:
             self.input_handler.reset_for_new_turn()
+        # 重置保存相关状态
+        self.current_temp_preset = None
+        self.has_saved_this_shot = False
+        self.last_shot_params = None
     
     def get_striker_pos(self):
         """获取 striker 位置"""
@@ -275,20 +301,33 @@ class CarromGame:
     def save_shot_preset(self, preset_name=None):
         """保存当前击球状态为预设
         
-        在击球进行中(SHOOTING)或结算中(RESOLVING)时可以保存这次击球的设定
+        支持两种保存时机：
+        1. 准备阶段(STATE_ANGLE_CONFIRMED)：保存临时预设，只能保存一次
+        2. 击球后(SHOOTING/RESOLVING)：保存这次击球的设定，只能保存一次
         """
-        if self.state not in [config.STATE_SHOOTING, config.STATE_RESOLVING]:
+        # 检查状态
+        if self.state == config.STATE_ANGLE_CONFIRMED:
+            if self.current_temp_preset is None:
+                return False  # 没有临时预设可保存
+            # 使用临时预设的数据
+            striker_x = self.current_temp_preset.x
+            aim_angle = self.current_temp_preset.angle
+            power_ratio = self.current_temp_preset.power
+            # 保存后清空临时预设（已保存到列表）
+            self.current_temp_preset = None
+        elif self.state in [config.STATE_SHOOTING, config.STATE_RESOLVING]:
+            if self.has_saved_this_shot:
+                return False  # 击球后已保存过
+            if self.last_shot_params is None:
+                return False
+            striker_x, aim_angle, power_ratio = self.last_shot_params
+            self.has_saved_this_shot = True  # 标记已保存
+        else:
             return False
         
         # 检查是否已达到最大预设数量
         if len(self.shot_presets) >= config.SHOT_PRESETS_MAX:
             return False
-        
-        # 使用最后一次击球的参数
-        if self.last_shot_params is None:
-            return False
-        
-        striker_x, aim_angle, power_ratio = self.last_shot_params
         
         # 自动生成名称
         if preset_name is None:
@@ -388,7 +427,15 @@ class CarromGame:
     def can_save_preset(self):
         """检查是否可以保存预设
         
-        在击球进行中(SHOOTING)或结算中(RESOLVING)时可以保存这次击球的设定
+        两种可保存时机（一次性）：
+        1. STATE_ANGLE_CONFIRMED：有临时预设且未保存过（current_temp_preset 不为 None）
+        2. STATE_SHOOTING/RESOLVING：击球后，未保存过
         """
-        return (self.state in [config.STATE_SHOOTING, config.STATE_RESOLVING] and 
-                len(self.shot_presets) < config.SHOT_PRESETS_MAX)
+        if len(self.shot_presets) >= config.SHOT_PRESETS_MAX:
+            return False
+        
+        if self.state == config.STATE_ANGLE_CONFIRMED:
+            return self.current_temp_preset is not None  # 有临时预设就可保存
+        elif self.state in [config.STATE_SHOOTING, config.STATE_RESOLVING]:
+            return not self.has_saved_this_shot
+        return False
