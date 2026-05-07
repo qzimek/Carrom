@@ -59,6 +59,9 @@ class CarromGame:
         
         # 击球后保存状态跟踪
         self.has_saved_this_shot = False  # 击球后是否已保存
+        
+        # 本回合是否打入红球（Queen）——打入则获得额外回合
+        self.queen_pocketed_this_turn = False
     
     def _position_striker_on_base_line(self):
         """将 striker 放在当前玩家的基准线上"""
@@ -77,6 +80,18 @@ class CarromGame:
             self.physics.remove_piece(piece)
             # 检查胜利条件
             self._check_win_condition()
+            
+            # 检查是否打入红球（获得额外回合）
+            if piece_type == 'queen':
+                self.queen_pocketed_this_turn = True
+                # 右侧聊天提示
+                if self.renderer:
+                    self.renderer.add_chat_message(
+                        "系统",
+                        "🎯 红球入袋！获得额外回合！",
+                        "text",
+                        False
+                    )
             
             # 触发入袋视觉反馈
             if self.renderer:
@@ -246,8 +261,14 @@ class CarromGame:
     
     def _end_turn(self):
         """结束当前回合"""
-        # 简化的轮流：固定黑白交替
-        self.is_black_turn = not self.is_black_turn
+        # 判断是否切换回合：打入红球则继续由当前方击球
+        if self.queen_pocketed_this_turn:
+            # 获得额外回合，不切换玩家
+            pass
+        else:
+            # 正常轮流
+            self.is_black_turn = not self.is_black_turn
+        
         self.state = config.STATE_WAITING_FOR_STRIKER
         self._position_striker_on_base_line()
         # 重置 input_handler 状态
@@ -257,6 +278,8 @@ class CarromGame:
         self.current_temp_preset = None
         self.has_saved_this_shot = False
         self.last_shot_params = None
+        # 重置红球标记
+        self.queen_pocketed_this_turn = False
     
     def reset(self):
         """重置游戏"""
@@ -283,6 +306,7 @@ class CarromGame:
         self.current_temp_preset = None
         self.has_saved_this_shot = False
         self.last_shot_params = None
+        self.queen_pocketed_this_turn = False
     
     def get_striker_pos(self):
         """获取 striker 位置"""
