@@ -88,7 +88,7 @@ class CarromGame:
                 if self.renderer:
                     self.renderer.add_chat_message(
                         "系统",
-                        "🎯 红球入袋！获得额外回合！",
+                        "红球入袋！获得额外回合！",
                         "text",
                         False
                     )
@@ -406,12 +406,24 @@ class CarromGame:
         # 加载角度
         self.aim_angle = preset.angle
         
-        # 加载力度到 input_handler
+        # 加载力度到 input_handler，并同步输入状态到准备完成
         if self.input_handler:
             self.input_handler.power_level = int(preset.power * 100)
+            self.input_handler.step = 2  # 直接跳到准备击球
+            self.input_handler.position_confirmed = True
+            self.input_handler.angle_confirmed = True
         
         # 更新状态到角度已确认
         self.state = config.STATE_ANGLE_CONFIRMED
+        
+        # 创建临时预设（加载后仍可保存当前设定）
+        self.current_temp_preset = ShotPreset(
+            name="temp",
+            x=new_x,
+            angle=self.aim_angle,
+            power=preset.power,
+            for_black=self.is_black_turn
+        )
         
         return True
     

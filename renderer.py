@@ -451,8 +451,8 @@ class Renderer:
         
         # 绘制回合徽章
         badge_rect = pygame.Rect(x, y, 120, 36)
-        pygame.draw.rect(self.screen, badge_color, badge_rect, border_radius=18)
-        pygame.draw.rect(self.screen, config.COLOR_UI_ACCENT, badge_rect, 2, border_radius=18)
+        pygame.draw.rect(self.screen, badge_color, badge_rect, border_radius=4)
+        pygame.draw.rect(self.screen, config.COLOR_UI_ACCENT, badge_rect, 2, border_radius=4)
         text = self.font.render(turn_text, True, turn_color)
         text_rect = text.get_rect(center=badge_rect.center)
         self.screen.blit(text, text_rect)
@@ -464,7 +464,7 @@ class Renderer:
         y += 35
         
         # 黑棋子 - 白字黑底徽章
-        black_label = self.small_font.render("黑棋:", True, config.COLOR_UI_TEXT_SECONDARY)
+        black_label = self.small_font.render("黑棋 ", True, config.COLOR_UI_TEXT_SECONDARY)
         self.screen.blit(black_label, (x, y + 5))
         black_badge = pygame.Rect(x + 45, y, 80, 32)
         pygame.draw.rect(self.screen, config.COLOR_BADGE_BLACK, black_badge, border_radius=16)
@@ -474,7 +474,7 @@ class Renderer:
         y += 42
         
         # 白棋子 - 黑字白底徽章
-        white_label = self.small_font.render("白棋:", True, config.COLOR_UI_TEXT_SECONDARY)
+        white_label = self.small_font.render("白棋 ", True, config.COLOR_UI_TEXT_SECONDARY)
         self.screen.blit(white_label, (x, y + 5))
         white_badge = pygame.Rect(x + 45, y, 80, 32)
         pygame.draw.rect(self.screen, config.COLOR_BADGE_WHITE, white_badge, border_radius=16)
@@ -608,23 +608,24 @@ class Renderer:
             pygame.draw.rect(self.screen, (80, 80, 80), save_btn_rect, 1, border_radius=6)
         
         # 根据状态显示不同提示文字
-        if is_shooting:
-            save_text_str = "击球进行中..."
-        elif can_save:
-            save_text_str = "+ 保存当前设定"
+        if can_save:
+            if is_shooting:
+                save_text_str = "+ 保存本次击球"
+            else:
+                save_text_str = "+ 保存当前设定"
         else:
-            save_text_str = "保存(需准备/击球)"
+            if is_shooting:
+                save_text_str = "已保存/不可保存"
+            else:
+                save_text_str = "保存(需准备/击球)"
         
         save_text = self.small_font.render(save_text_str, True, 
                                           (30, 30, 30) if can_save else (150, 150, 150))
         text_rect = save_text.get_rect(center=save_btn_rect.center)
         self.screen.blit(save_text, text_rect)
         
-        # 存储保存按钮位置供点击检测（击球时不存储，防止点击）
-        if not is_shooting:
-            self.preset_save_btn_rect = save_btn_rect
-        else:
-            self.preset_save_btn_rect = None
+        # 始终存储保存按钮位置（击球时也可以保存本次击球预设）
+        self.preset_save_btn_rect = save_btn_rect
         
         y += 42
         
@@ -715,64 +716,21 @@ class Renderer:
         self.screen.set_clip(clip_rect)
     
     def _draw_right_panel(self):
-        """右侧面板 - 完整聊天面板（HTML式流式布局）"""
+        """右侧面板 - 系统信息区（仅显示系统消息）"""
         import pygame
         x = config.WINDOW_WIDTH - config.RIGHT_PANEL_WIDTH + config.PANEL_PADDING
         y = config.PANEL_PADDING
         width = config.RIGHT_PANEL_WIDTH - 2 * config.PANEL_PADDING
         panel_bottom = config.WINDOW_HEIGHT - config.PANEL_PADDING
         
-        # 1. 聊天对象切换栏（顶部固定）
-        self._draw_chat_target_switcher(x, y, width)
-        y += config.CHAT_SWITCHER_HEIGHT
+        # 标题
+        title = self.font.render("系统信息", True, config.COLOR_UI_ACCENT)
+        self.screen.blit(title, (x, y))
+        y += 40
         
-        # 2. 标题显示当前聊天对象（使用中等字体避免溢出）
-        targets = ["全员", "队友"]
-        current_target = targets[self.chat_target] if self.chat_target < len(targets) else "聊天"
-        title = self.font.render(f"与 {current_target} 聊天中", True, config.COLOR_UI_ACCENT)
-        self.screen.blit(title, (x, y + 5))
-        y += config.CHAT_TITLE_HEIGHT - 15
-        
-        # 计算聊天区域高度（流式布局：剩余空间自适应，无表情栏所以更高）
-        input_area_height = config.CHAT_INPUT_HEIGHT + 10
-        available_height = panel_bottom - y - input_area_height - 10
-        chat_area_height = max(100, available_height)
-        
-        # 3. 聊天消息区域（可滚动，中间自适应，扩宽）
-        chat_rect = pygame.Rect(x, y, width, chat_area_height)
-        self._draw_chat_messages(x, y, width, chat_area_height)
-        y += chat_area_height + 10
-        
-        # 4. 输入区域（底部固定）
-        self._draw_chat_input_area(x, y, width)
-    
-    def _draw_chat_target_switcher(self, x, y, width):
-        """绘制聊天对象切换栏"""
-        # 标签
-        label = self.small_font.render("发送至:", True, config.COLOR_UI_TEXT_SECONDARY)
-        self.screen.blit(label, (x, y + 3))
-        
-        # 切换按钮区域
-        btn_y = y + 22
-        targets = ["全员", "队友"]
-        btn_width = (width - 10) // 2
-        
-        for i, target in enumerate(targets):
-            btn_x = x + i * (btn_width + 5)
-            btn_rect = pygame.Rect(btn_x, btn_y, btn_width, 28)
-            
-            # 选中状态高亮
-            is_selected = (self.chat_target == i)
-            bg_color = config.COLOR_UI_ACCENT if is_selected else (50, 50, 50)
-            text_color = (30, 30, 30) if is_selected else config.COLOR_UI_TEXT
-            
-            pygame.draw.rect(self.screen, bg_color, btn_rect, border_radius=6)
-            if not is_selected:
-                pygame.draw.rect(self.screen, (80, 80, 80), btn_rect, 1, border_radius=6)
-            
-            text = self.small_font.render(target, True, text_color)
-            text_rect = text.get_rect(center=btn_rect.center)
-            self.screen.blit(text, text_rect)
+        # 信息区域（占满剩余空间）
+        info_height = panel_bottom - y
+        self._draw_chat_messages(x, y, width, info_height)
     
     def _draw_chat_messages(self, x, y, width, height):
         """绘制聊天消息列表（带裁剪，防止溢出）"""
@@ -893,74 +851,6 @@ class Renderer:
                 text_y += line_height
         
         return msg_y - 5  # 下一条消息的位置（间隔5px）
-    
-    def _draw_chat_input_area(self, x, y, width):
-        """绘制聊天输入区域"""
-        import pygame
-        
-        # 输入框背景
-        input_width = width - config.CHAT_SEND_BTN_WIDTH - 10
-        input_rect = pygame.Rect(x, y, input_width, config.CHAT_INPUT_HEIGHT)
-        pygame.draw.rect(self.screen, config.COLOR_CHAT_INPUT_BG, input_rect, border_radius=6)
-        pygame.draw.rect(self.screen, (100, 100, 100), input_rect, 1, border_radius=6)
-        
-        # 输入文本（裁剪显示）
-        if self.chat_input_text:
-            text_surface = self.font.render(self.chat_input_text, True, (255, 255, 255))
-            # 如果文本太长，裁剪
-            if text_surface.get_width() > input_width - 20:
-                visible_text = self._truncate_text_to_width(self.chat_input_text, input_width - 20)
-                text_surface = self.font.render(visible_text + "...", True, (255, 255, 255))
-            self.screen.blit(text_surface, (x + 8, y + 6))
-        else:
-            # 占位符
-            placeholder = self.small_font.render("输入消息...", True, (120, 120, 120))
-            self.screen.blit(placeholder, (x + 8, y + 10))
-        
-        # 发送按钮
-        btn_x = x + input_width + 10
-        btn_rect = pygame.Rect(btn_x, y, config.CHAT_SEND_BTN_WIDTH, config.CHAT_INPUT_HEIGHT)
-        btn_color = config.COLOR_UI_ACCENT if self.chat_input_text else (60, 60, 60)
-        pygame.draw.rect(self.screen, btn_color, btn_rect, border_radius=6)
-        pygame.draw.rect(self.screen, (100, 100, 100), btn_rect, 1, border_radius=6)
-        
-        btn_text = self.small_font.render("发送", True, (30, 30, 30) if self.chat_input_text else (150, 150, 150))
-        text_rect = btn_text.get_rect(center=btn_rect.center)
-        self.screen.blit(btn_text, text_rect)
-    
-    def _draw_chat_stickers(self, x, y, width):
-        """绘制表情贴纸栏（底部固定，自动换行）"""
-        import pygame
-        
-        # 标签
-        label = self.small_font.render("表情:", True, config.COLOR_UI_TEXT_SECONDARY)
-        self.screen.blit(label, (x, y))
-        
-        # 表情按钮（自动换行，确保不溢出）
-        btn_size = 36
-        gap = 6
-        start_x = x + 40
-        start_y = y + 20
-        max_per_row = (width - 40) // (btn_size + gap)
-        
-        for i, sticker in enumerate(config.CHAT_STICKERS):
-            row = i // max_per_row
-            col = i % max_per_row
-            btn_x = start_x + col * (btn_size + gap)
-            btn_y = start_y + row * (btn_size + gap)
-            
-            # 确保不超出底部边界
-            if btn_y + btn_size > config.WINDOW_HEIGHT - config.PANEL_PADDING:
-                break
-            
-            btn_rect = pygame.Rect(btn_x, btn_y, btn_size, btn_size)
-            pygame.draw.rect(self.screen, (50, 50, 50), btn_rect, border_radius=6)
-            pygame.draw.rect(self.screen, (80, 80, 80), btn_rect, 1, border_radius=6)
-            
-            # 渲染emoji（使用中等字体）
-            emoji_text = self.small_font.render(sticker, True, (255, 255, 255))
-            emoji_rect = emoji_text.get_rect(center=btn_rect.center)
-            self.screen.blit(emoji_text, emoji_rect)
     
     def _truncate_text_to_width(self, text, max_width):
         """截断文本到指定宽度"""

@@ -35,6 +35,9 @@ class InputHandler:
             
             elif event.type == pygame.MOUSEMOTION:
                 self.mouse_pos = event.pos
+                # 拖动滑块时实时更新力度
+                if self.is_dragging_power:
+                    self.power_level = self._get_power_from_mouse(event.pos[0])
             
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 if event.button == 1:  # 左键
@@ -90,11 +93,6 @@ class InputHandler:
             elif event.type == pygame.MOUSEBUTTONUP:
                 if event.button == 1:
                     self.is_dragging_power = False
-            
-            elif event.type == pygame.MOUSEMOTION:
-                # 拖动滑块时实时更新力度
-                if self.is_dragging_power:
-                    self.power_level = self._get_power_from_mouse(event.pos[0])
             
             elif event.type == pygame.MOUSEWHEEL:
                 # 交互分区：根据鼠标位置决定滚轮功能

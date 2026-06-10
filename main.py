@@ -22,10 +22,8 @@ def main():
     
     # 添加测试聊天消息（演示用）
     renderer.add_chat_message("系统", "欢迎来到 Carrom！", "text", False)
-    renderer.add_chat_message("玩家1", "准备开始游戏", "text", False)
-    renderer.add_chat_message("我", "好的，开始吧！", "text", True)
     
-    running = True
+    running = True # false
     
     while running:
         # 计算 delta time
@@ -39,10 +37,7 @@ def main():
             continue
         
         # 更新游戏逻辑
-        result = game.update(dt, input_result)
-        if result == "quit":
-            running = False
-            continue
+        game.update(dt, input_result)
         
         # 不再需要在主循环更新蓄力（改为滚轮控制）
         
